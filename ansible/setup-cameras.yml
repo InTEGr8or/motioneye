@@ -1,0 +1,54 @@
+---
+- name: Setup MediaMTX Camera Nodes
+  hosts: cameras
+  become: yes
+  vars:
+    mediamtx_version: "v1.9.1"
+    arch: "armv6" # armv6 for Pi Zero W, arm64 for Pi Zero 2 W
+
+  tasks:
+    - name: Install libcamera-apps
+      apt:
+        name: libcamera-apps
+        state: present
+        update_cache: yes
+
+    - name: Create MediaMTX directory
+      file:
+        path: /opt/mediamtx
+        state: directory
+        mode: '0755'
+
+    - name: Download and extract MediaMTX
+      unarchive:
+        src: "https://github.com/bluenviron/mediamtx/releases/download/{{ mediamtx_version }}/mediamtx_{{ mediamtx_version }}_linux_{{ arch }}.tar.gz"
+        dest: /opt/mediamtx
+        remote_src: yes
+        creates: /opt/mediamtx/mediamtx
+
+    - name: Deploy MediaMTX configuration
+      template:
+        src: templates/mediamtx.yml.j2
+        dest: /opt/mediamtx/mediamtx.yml
+
+    - name: Create Systemd service
+      copy:
+        dest: /etc/systemd/system/mediamtx.service
+        content: |
+          [Unit]
+          Description=MediaMTX RTSP Server
+          After=network.target
+          [Service]
+          Type=simple
+          WorkingDirectory=/opt/mediamtx
+          ExecStart=/opt/mediamtx/mediamtx
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Start MediaMTX
+      systemd:
+        name: mediamtx
+        enabled: yes
+        state: restarted
+        daemon_reload: yes
